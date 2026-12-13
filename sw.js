@@ -1,9 +1,9 @@
-const CACHE = 'mahami-v1';
+const CACHE = 'mahami-v3';
 const ASSETS = [
-  './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
-  
-  
-  './icon.svg'
+  './', './index.html', './styles.css', './app.js', './sync.js', './supabase.js',
+  './manifest.webmanifest',
+  './favicon-32.png', './apple-touch-icon.png',
+  './icon-192.png', './icon-512.png', './icon-512-maskable.png', './icon.svg'
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -13,6 +13,9 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  let url;
+  try { url = new URL(e.request.url); } catch (err) { return; }
+  if (url.origin !== location.origin) return;   /* قاعدة البيانات والخطوط: شبكة مباشرة، مش كاش */
   e.respondWith(
     caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
       const copy = res.clone();
