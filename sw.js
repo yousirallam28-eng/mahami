@@ -1,9 +1,7 @@
 const CACHE = 'mahami-v3';
 const ASSETS = [
-  './', './index.html', './styles.css', './app.js', './sync.js', './supabase.js',
-  './manifest.webmanifest',
-  './favicon-32.png', './apple-touch-icon.png',
-  './icon-192.png', './icon-512.png', './icon-512-maskable.png', './icon.svg'
+  './', './index.html', './styles.css', './app.js', './sync.js',
+  './manifest.webmanifest', './icon.svg'
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -15,7 +13,9 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   let url;
   try { url = new URL(e.request.url); } catch (err) { return; }
-  if (url.origin !== location.origin) return;   /* قاعدة البيانات والخطوط: شبكة مباشرة، مش كاش */
+  /* قاعدة البيانات: شبكة مباشرة، مش كاش. مكتبة سوبابيز من CDN بتتكاش عشان التطبيق يفتح أوفلاين. */
+  const cacheable = url.origin === location.origin || url.hostname === 'cdn.jsdelivr.net';
+  if (!cacheable) return;
   e.respondWith(
     caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
       const copy = res.clone();
