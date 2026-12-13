@@ -1,0 +1,21 @@
+{
+  "name": "مهامي — المهام الإدارية",
+  "short_name": "مهامي",
+  "description": "مهام إدارية بأقسام وأهداف: أحمر لحد ما تخلص، وأخضر لما تعتمدها بنفسك.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f5f2",
+  "theme_color": "#f6f5f2",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
