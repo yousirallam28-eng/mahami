@@ -134,6 +134,7 @@ function save() {
     storageError = true;
     toast('مش قادر أحفظ على الجهاز — جرّب تصدير نسخة');
   }
+  if (window.MSync) window.MSync.schedule();
 }
 
 function areaName(id) {
@@ -688,6 +689,15 @@ function viewSettings() {
       '<div class="footnote">الإشعار بييجي لما تحوّل هدف للمراجعة، ولما يحين ميعاد هدف، ولما كل أهداف مهمة تخلص. على الموبايل بيبان زي أي إشعار تاني بعد ما تضيف التطبيق على الشاشة الرئيسية.</div>' +
     '</div>' +
 
+    '<div class="section-title">الحساب والمزامنة</div>' +
+    '<div class="panel">' +
+      '<div class="srow"><div class="grow"><div class="t">الحساب</div><div class="d" id="acct-line">' + esc(window.MSync ? window.MSync.accountText() : 'مش متصل') + '</div></div>' +
+        '<button class="btn btn-sm" data-action="signout">خروج</button></div>' +
+      '<div class="srow"><div class="grow"><div class="t">المزامنة</div><div class="d" id="sync-line">' + esc(window.MSync ? window.MSync.syncText() : 'مش متصل') + '</div></div>' +
+        '<button class="btn btn-sm" data-action="sync-now">زامن دلوقتي</button></div>' +
+      '<div class="footnote">مهامك محفوظة على الجهاز وبرضه في قاعدة البيانات، عشان تبان على الموبايل والكمبيوتر وتفضل موجودة لو مسحت بيانات المتصفح. لو النت قطع، التطبيق بيفتح ويوريك آخر حاجة، وأي تعديل بيتحفظ على الجهاز ويروح للقاعدة أول ما النت يرجع. لو عدّلت نفس المهمة على جهازين في نفس الوقت، آخر تعديل هو اللي بيثبت.</div>' +
+    '</div>' +
+
     '<div class="section-title">البيانات</div>' +
     '<div class="panel">' +
       '<div class="srow"><div class="grow"><div class="t">نسخة احتياطية</div><div class="d">ملف JSON فيه كل مهامك — يتحفظ على الجهاز أو يتحمّل على جهاز تاني</div></div>' +
@@ -701,9 +711,9 @@ function viewSettings() {
 
     '<div class="section-title">عن التطبيق</div>' +
     '<div class="panel">' +
-      '<div class="srow"><div class="grow"><div class="t">التخزين</div><div class="d">محفوظ على المتصفح ده لوحده (localStorage). مفيش سيرفر ومفيش حساب.</div></div></div>' +
+      '<div class="srow"><div class="grow"><div class="t">التخزين</div><div class="d">محفوظ على الجهاز وفي قاعدة بيانات خاصة بحسابك، وبيتزامن بين الأجهزة.</div></div></div>' +
       '<div class="srow"><div class="grow"><div class="t">الذكاء الاصطناعي</div><div class="d">' + (state.settings.aiEnabled ? 'متصل' : 'مش متصل — التقسيم والمدة بقواعد محلية، وجاهز للربط بعدين') + '</div></div></div>' +
-      '<div class="srow"><div class="grow"><div class="t">الإصدار</div><div class="d">1.0</div></div></div>' +
+      '<div class="srow"><div class="grow"><div class="t">الإصدار</div><div class="d">1.1</div></div></div>' +
     '</div>' +
   '</div>';
 }
