@@ -1,0 +1,459 @@
+/* مهامي — المزامنة مع قاعدة البيانات
+   المهام والأقسام والأهداف بتتحفظ على الجهاز (localStorage) وبرضه في قاعدة البيانات،
+   عشان تبان على الموبايل والكمبيوتر وتفضل موجودة لو مسحت بيانات المتصفح. */
+(function () {
+  'use strict';
+  if (window.MSync) return;
+  if (new URLSearchParams(location.search).has('preview')) return;
+
+  var CFG = {
+    url: 'https://wnhvvslccgawaxicbhag.supabase.co',
+    key: 'sb_publishable_QdgDn5PcQBDBb5hFKMcPDQ_hU_iZFQt'
+  };
+  var STORE = 'mahami.v1';
+  var PREV_PREFIX = 'mahami.sync.';
+  var GATE_ID = 'auth-gate';
+
+  var client = null;
+  var session = null;
+  var syncing = false;
+  var again = false;
+  var timer = null;
+  var status = 'unknown'; /* signedout | syncing | ok | offline | error */
+  var lastAt = null;
+  var lastError = '';
+  var booted = false;
+
+  /* ---------- helpers ---------- */
+  function byId(id) { return document.getElementById(id); }
+  function prevKey() { return PREV_PREFIX + 'last.' + (session && session.user ? session.user.id : 'anon'); }
+  function readPrev() {
+    try {
+      var raw = localStorage.getItem(prevKey());
+      var o = raw ? JSON.parse(raw) : null;
+      if (!o || !Array.isArray(o.areas) || !Array.isArray(o.tasks) || !Array.isArray(o.goals)) return { areas: [], tasks: [], goals: [] };
+      return o;
+    } catch (e) { return { areas: [], tasks: [], goals: [] }; }
+  }
+  function writePrev(rows) {
+    try { localStorage.setItem(prevKey(), JSON.stringify(rows)); } catch (e) {}
+  }
+  function saveLocal() {
+    try { localStorage.setItem(STORE, JSON.stringify(window.state)); } catch (e) {}
+  }
+  function fmtTime(iso) {
+    if (!iso) return '';
+    try {
+      var d = new Date(iso);
+      return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }).format(d);
+    } catch (e) { return ''; }
+  }
+
+  /* ---------- تحويل بين شكل التطبيق وشكل صفوف القاعدة ---------- */
+  function localRows() {
+    var st = window.state || { areas: [], tasks: [] };
+    var out = { areas: [], tasks: [], goals: [] };
+    (st.areas || []).forEach(function (a, i) {
+      out.areas.push({ id: a.id, name: a.name, position: i });
+    });
+    (st.tasks || []).forEach(function (t) {
+      out.tasks.push({
+        id: t.id,
+        title: t.title,
+        area_id: t.areaId || null,
+        duration_days: t.durationDays == null ? null : t.durationDays,
+        repeat_freq: t.repeat && t.repeat.freq ? t.repeat.freq : null,
+        period_key: t.periodKey || null,
+        start_date: t.startDate || null,
+        approved: !!t.approved,
+        approved_at: t.approvedAt || null,
+        history: t.history || [],
+        created_at: t.createdAt || null
+      });
+      (t.goals || []).forEach(function (g, gi) {
+        out.goals.push({
+          id: g.id,
+          task_id: t.id,
+          title: g.title,
+          due_date: g.dueDate || null,
+          status: g.status || 'red',
+          feedback: g.feedback || '',
+          done_at: g.doneAt || null,
+          approved_at: g.approvedAt || null,
+          position: gi,
+          created_at: g.createdAt || null
+        });
+      });
+    });
+    return out;
+  }
+
+  function iso(v) {
+    if (!v) return null;
+    var d = new Date(v);
+    return isNaN(d.getTime()) ? v : d.toISOString();
+  }
+
+  function normArea(r) { return { id: r.id, name: r.name, position: r.position == null ? 0 : r.position, updated_at: r.updated_at }; }
+  function normTask(r) {
+    return {
+      id: r.id, title: r.title, area_id: r.area_id || null,
+      duration_days: r.duration_days == null ? null : r.duration_days,
+      repeat_freq: r.repeat_freq || null, period_key: r.period_key || null,
+      start_date: r.start_date || null, approved: !!r.approved, approved_at: iso(r.approved_at),
+      history: r.history || [], created_at: iso(r.created_at), updated_at: r.updated_at
+    };
+  }
+  function normGoal(r) {
+    return {
+      id: r.id, task_id: r.task_id, title: r.title, due_date: r.due_date || null,
+      status: r.status || 'red', feedback: r.feedback || '', done_at: iso(r.done_at),
+      approved_at: iso(r.approved_at), position: r.position == null ? 0 : r.position,
+      created_at: iso(r.created_at), updated_at: r.updated_at
+    };
+  }
+  var NORM = { areas: normArea, tasks: normTask, goals: normGoal };
+
+  function strip(r) {
+    var o = {};
+    for (var k in r) if (k !== 'updated_at') o[k] = r[k];
+    return o;
+  }
+  function stable(v) {
+    if (v === null || typeof v !== 'object') return JSON.stringify(v);
+    if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+    var keys = Object.keys(v).sort();
+    return '{' + keys.map(function (k) { return JSON.stringify(k) + ':' + stable(v[k]); }).join(',') + '}';
+  }
+  function sig(r) { return stable(strip(r)); }
+  function index(rows) {
+    var m = {};
+    (rows || []).forEach(function (r) { m[r.id] = r; });
+    return m;
+  }
+
+  function applyRows(rows) {
+    var st = window.state;
+    if (!st) return;
+    var areas = rows.areas.slice().sort(function (a, b) { return (a.position || 0) - (b.position || 0); })
+      .map(function (a) { return { id: a.id, name: a.name }; });
+    var tasks = rows.tasks.slice().sort(function (a, b) {
+      var ta = a.created_at ? Date.parse(a.created_at) : 0;
+      var tb = b.created_at ? Date.parse(b.created_at) : 0;
+      return tb - ta;
+    }).map(function (t) {
+      return {
+        id: t.id, title: t.title, areaId: t.area_id, durationDays: t.duration_days,
+        repeat: t.repeat_freq ? { freq: t.repeat_freq } : null,
+        periodKey: t.period_key, createdAt: t.created_at, startDate: t.start_date,
+        approved: !!t.approved, approvedAt: t.approved_at, history: t.history || [], goals: []
+      };
+    });
+    var tmap = {};
+    tasks.forEach(function (t) { tmap[t.id] = t; });
+    rows.goals.slice().sort(function (a, b) { return (a.position || 0) - (b.position || 0); }).forEach(function (g) {
+      var t = tmap[g.task_id];
+      if (!t) return;
+      t.goals.push({
+        id: g.id, title: g.title, dueDate: g.due_date, status: g.status,
+        feedback: g.feedback || '', doneAt: g.done_at, approvedAt: g.approved_at, createdAt: g.created_at
+      });
+    });
+    st.areas = areas;
+    st.tasks = tasks;
+    saveLocal();
+    if (typeof window.render === 'function') window.render();
+  }
+
+  /* ---------- المزامنة ---------- */
+  function syncNow(force) {
+    if (!client || !session) return Promise.resolve(false);
+    if (syncing) { again = true; return Promise.resolve(false); }
+    syncing = true;
+    setStatus('syncing');
+
+    var prev = readPrev();
+    var cur = localRows();
+
+    return Promise.all([
+      client.from('areas').select('*'),
+      client.from('tasks').select('*'),
+      client.from('goals').select('*')
+    ]).then(function (res) {
+      var remote = { areas: [], tasks: [], goals: [] };
+      var names = ['areas', 'tasks', 'goals'];
+      for (var i = 0; i < res.length; i++) {
+        if (res[i].error) throw res[i].error;
+        remote[names[i]] = (res[i].data || []).map(NORM[names[i]]);
+      }
+
+      var ups = { areas: [], tasks: [], goals: [] };
+      var del = { areas: [], tasks: [], goals: [] };
+      var adopt = { areas: [], tasks: [], goals: [] };
+
+      names.forEach(function (t) {
+        var pm = index(prev[t]), cm = index(cur[t]), rm = index(remote[t]);
+        Object.keys(pm).forEach(function (id) { if (!cm[id]) del[t].push(id); });
+        Object.keys(cm).forEach(function (id) {
+          if (!pm[id] || sig(pm[id]) !== sig(cm[id])) ups[t].push(cm[id]);
+        });
+        Object.keys(rm).forEach(function (id) {
+          if (del[t].indexOf(id) >= 0) return;          /* اتمسح من الجهاز ده */
+          var p = pm[id], c = cm[id];
+          if (c && p && sig(p) !== sig(c)) return;      /* متعدّل هنا — المحلي يكسب */
+          if (!c && !p) { adopt[t].push(rm[id]); return; }
+          if (!p || p.updated_at !== rm[id].updated_at) adopt[t].push(rm[id]);
+        });
+      });
+
+      var chain = Promise.resolve();
+
+      /* الحذف: الأهداف الأول، بعدين المهام، بعدين الأقسام */
+      chain = chain.then(function () {
+        if (!del.goals.length) return;
+        return client.from('goals').delete().in('id', del.goals).then(check);
+      });
+      chain = chain.then(function () {
+        if (!del.tasks.length) return;
+        return client.from('tasks').delete().in('id', del.tasks).then(check);
+      });
+      chain = chain.then(function () {
+        if (!del.areas.length) return;
+        return client.from('areas').delete().in('id', del.areas).then(check);
+      });
+
+      /* الرفع: الأقسام، بعدين المهام، بعدين الأهداف */
+      var pushed = { areas: [], tasks: [], goals: [] };
+      chain = chain.then(function () {
+        if (!ups.areas.length) return;
+        return client.from('areas').upsert(ups.areas, { onConflict: 'id' }).select().then(function (r) {
+          check(r); pushed.areas = (r.data || []).map(normArea);
+        });
+      });
+      chain = chain.then(function () {
+        if (!ups.tasks.length) return;
+        return client.from('tasks').upsert(ups.tasks, { onConflict: 'id' }).select().then(function (r) {
+          check(r); pushed.tasks = (r.data || []).map(normTask);
+        });
+      });
+      chain = chain.then(function () {
+        if (!ups.goals.length) return;
+        return client.from('goals').upsert(ups.goals, { onConflict: 'id' }).select().then(function (r) {
+          check(r); pushed.goals = (r.data || []).map(normGoal);
+        });
+      });
+
+      return chain.then(function () {
+        /* بناء صورة "آخر حالة متزامنة" */
+        var final = { areas: [], tasks: [], goals: [] };
+        var adopted = { areas: index(adopt.areas), tasks: index(adopt.tasks), goals: index(adopt.goals) };
+        var pushd = { areas: index(pushed.areas), tasks: index(pushed.tasks), goals: index(pushed.goals) };
+        var curM = { areas: index(cur.areas), tasks: index(cur.tasks), goals: index(cur.goals) };
+        var prevM = { areas: index(prev.areas), tasks: index(prev.tasks), goals: index(prev.goals) };
+        names.forEach(function (t) {
+          var ids = {};
+          Object.keys(adopted[t]).forEach(function (id) { ids[id] = 1; });
+          Object.keys(curM[t]).forEach(function (id) { ids[id] = 1; });
+          Object.keys(ids).forEach(function (id) {
+            if (del[t].indexOf(id) >= 0) return;
+            if (pushd[t][id]) final[t].push(pushd[t][id]);
+            else if (adopted[t][id]) final[t].push(adopted[t][id]);
+            else if (curM[t][id]) {
+              var row = strip(curM[t][id]);
+              row.updated_at = prevM[t][id] ? prevM[t][id].updated_at : null;
+              final[t].push(row);
+            }
+          });
+        });
+        writePrev(final);
+
+        var adoptedCount = adopt.areas.length + adopt.tasks.length + adopt.goals.length;
+        var changedCount = adoptedCount > 0;
+        if (changedCount) applyRows(final);
+
+        lastAt = new Date().toISOString();
+        lastError = '';
+        setStatus('ok');
+        return true;
+      });
+    }).catch(function (err) {
+      var msg = (err && (err.message || err.error_description)) || String(err);
+      if (err && err.status === 401) {
+        lastError = 'الجلسة انتهت';
+        setStatus('signedout');
+        showGate('انتهت الجلسة. سجّل دخولك تاني.');
+      } else {
+        lastError = msg;
+        setStatus(navigator.onLine === false ? 'offline' : 'error');
+      }
+      return false;
+    }).then(function (r) {
+      syncing = false;
+      if (again) { again = false; return syncNow(); }
+      return r;
+    });
+  }
+
+  function check(res) {
+    if (res && res.error) throw res.error;
+    return res;
+  }
+
+  function schedule() {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(function () { timer = null; syncNow(); }, 900);
+  }
+
+  /* ---------- الحالة في شاشة الإعدادات ---------- */
+  function setStatus(s) {
+    status = s;
+    paint();
+  }
+  function paint() {
+    var line = byId('sync-line');
+    if (line) line.textContent = syncText();
+    var acc = byId('acct-line');
+    if (acc) acc.textContent = accountText();
+  }
+  function syncText() {
+    if (!session) return 'مش مسجّل دخول — المهام محفوظة على الجهاز بس';
+    if (status === 'syncing') return 'بيزامن دلوقتي…';
+    if (status === 'ok') return 'متزامن' + (lastAt ? ' · آخر مرة ' + fmtTime(lastAt) : '');
+    if (status === 'offline') return 'مش متصل — التعديلات محفوظة على الجهاز وهتترفع أول ما النت يرجع';
+    if (status === 'signedout') return 'الجلسة انتهت — سجّل دخولك تاني';
+    if (status === 'error') return 'حصلت مشكلة في المزامنة' + (lastError ? ' (' + lastError + ')' : '') + ' — البيانات على الجهاز زي ما هي';
+    return 'بيتأكد من الاتصال…';
+  }
+  function accountText() {
+    if (!session || !session.user) return 'مش مسجّل دخول';
+    return session.user.email || 'مسجّل دخول';
+  }
+
+  /* ---------- شاشة الدخول ---------- */
+  function showGate(msg) {
+    if (byId(GATE_ID)) { if (msg) setGateMsg(msg); return; }
+    var el = document.createElement('div');
+    el.id = GATE_ID;
+    el.className = 'auth-gate';
+    el.innerHTML =
+      '<div class="auth-card">' +
+        '<div class="auth-title">مهامي</div>' +
+        '<div class="auth-sub">سجّل دخولك مرة واحدة على كل جهاز، ومهامك تفضل معاك على الموبايل والكمبيوتر.</div>' +
+        '<input class="input auth-input" id="auth-email" type="email" inputmode="email" autocomplete="username" placeholder="الإيميل">' +
+        '<input class="input auth-input" id="auth-pass" type="password" autocomplete="current-password" placeholder="كلمة السر">' +
+        '<button class="btn auth-btn" id="auth-go">دخول</button>' +
+        '<div class="auth-msg" id="auth-msg"></div>' +
+        '<div class="auth-note">أول مرة؟ اكتب إيميلك وكلمة سر من عندك (٦ حروف على الأقل) واضغط دخول — الحساب هيتعمل لوحده.</div>' +
+      '</div>';
+    document.body.appendChild(el);
+    var go = byId('auth-go');
+    if (go) go.addEventListener('click', doSignIn);
+    var pass = byId('auth-pass');
+    if (pass) pass.addEventListener('keydown', function (e) { if (e.key === 'Enter') doSignIn(); });
+    if (msg) setGateMsg(msg);
+  }
+  function setGateMsg(msg) {
+    var el = byId('auth-msg');
+    if (el) el.textContent = msg || '';
+  }
+  function hideGate() {
+    var el = byId(GATE_ID);
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+
+  function doSignIn() {
+    var emailEl = byId('auth-email'), passEl = byId('auth-pass');
+    var email = emailEl ? emailEl.value.trim() : '';
+    var pass = passEl ? passEl.value : '';
+    if (!email || email.indexOf('@') < 1) { setGateMsg('اكتب إيميل صح'); return; }
+    if (pass.length < 6) { setGateMsg('كلمة السر ٦ حروف على الأقل'); return; }
+    setGateMsg('بيتأكد…');
+    client.auth.signInWithPassword({ email: email, password: pass }).then(function (res) {
+      if (!res.error && res.data && res.data.session) return res.data.session;
+      var m = ((res.error && res.error.message) || '').toLowerCase();
+      if (m.indexOf('invalid login') < 0 && m.indexOf('invalid credentials') < 0) {
+        throw res.error || new Error('تعذّر الدخول');
+      }
+      return client.auth.signUp({ email: email, password: pass }).then(function (r2) {
+        if (r2.error) {
+          var m2 = (r2.error.message || '').toLowerCase();
+          if (m2.indexOf('already registered') >= 0 || m2.indexOf('already been registered') >= 0) {
+            throw new Error('كلمة السر مش مظبوطة. جرّب تاني.');
+          }
+          throw r2.error;
+        }
+        if (r2.data && r2.data.session) return r2.data.session;
+        throw new Error('اتعمل الحساب بس محتاج تأكيد من الإيميل.');
+      });
+    }).then(function (s) {
+      session = s;
+      hideGate();
+      setStatus('syncing');
+      return syncNow(true);
+    }).catch(function (err) {
+      setGateMsg((err && err.message) || 'حصلت مشكلة، جرّب تاني');
+    });
+  }
+
+  function signOut() {
+    if (!client) return;
+    client.auth.signOut().then(function () {
+      session = null;
+      setStatus('signedout');
+      showGate('خرجت. تقدر تدخل تاني في أي وقت.');
+    });
+  }
+
+  /* ---------- التشغيل ---------- */
+  function boot() {
+    if (booted) return;
+    booted = true;
+    if (!window.supabase || !window.supabase.createClient) {
+      setStatus(navigator.onLine === false ? 'offline' : 'error');
+      return;
+    }
+    client = window.supabase.createClient(CFG.url, CFG.key, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'mahami.auth' }
+    });
+    client.auth.getSession().then(function (res) {
+      session = res && res.data ? res.data.session : null;
+      if (session) { hideGate(); syncNow(); }
+      else if (navigator.onLine === false) { setStatus('offline'); }
+      else { setStatus('signedout'); showGate(); }
+    }).catch(function () {
+      setStatus(navigator.onLine === false ? 'offline' : 'error');
+    });
+
+    client.auth.onAuthStateChange(function (event, s) {
+      if (event === 'SIGNED_OUT') { session = null; setStatus('signedout'); }
+      if (event === 'SIGNED_IN' && s) { session = s; }
+      if (event === 'TOKEN_REFRESHED' && s) { session = s; }
+    });
+
+    document.addEventListener('click', function (e) {
+      var el = e.target.closest && e.target.closest('[data-action]');
+      if (!el) return;
+      if (el.dataset.action === 'signout') { e.preventDefault(); signOut(); }
+      if (el.dataset.action === 'sync-now') { e.preventDefault(); syncNow(true); }
+    }, true);
+
+    window.addEventListener('online', function () { if (session) syncNow(); });
+    window.addEventListener('offline', function () { setStatus('offline'); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && session) syncNow();
+    });
+    setInterval(function () { if (session && document.visibilityState === 'visible') syncNow(); }, 60000);
+  }
+
+  window.MSync = {
+    schedule: schedule,
+    now: function () { return syncNow(true); },
+    signOut: signOut,
+    syncText: syncText,
+    accountText: accountText,
+    boot: boot
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
