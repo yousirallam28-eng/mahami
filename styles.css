@@ -168,6 +168,7 @@ a{color:inherit}
   border-inline-start:4px solid var(--state, var(--red));
 }
 .card:hover{transform:translateY(-1px); border-color:var(--ink-3); border-inline-start-color:var(--state, var(--red))}
+.card, .card:visited, .card:hover, .card *{text-decoration:none}
 .card.s-red{--state:var(--red)}
 .card.s-review{--state:var(--amber)}
 .card.s-green{--state:var(--green)}
@@ -177,7 +178,7 @@ a{color:inherit}
   border:1px solid var(--line-2); border-radius:999px; padding:2px 9px; white-space:nowrap;
 }
 .card-title{font-size:16.5px; font-weight:600; margin:0 0 8px; line-height:1.45; letter-spacing:-.1px}
-.card-meta{display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--ink-3); flex-wrap:wrap}
+.card-meta{display:flex; align-items:center; gap:6px 10px; font-size:12.5px; color:var(--ink-3); flex-wrap:wrap; line-height:1.7; padding-top:2px}
 .pill{
   font-size:11.5px; font-weight:600; border-radius:999px; padding:3px 9px;
   display:inline-flex; align-items:center; gap:5px; white-space:nowrap;
