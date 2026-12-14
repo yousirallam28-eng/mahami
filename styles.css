@@ -365,3 +365,7 @@ a{color:inherit}
 .sheet-foot .btn{width:100%; padding:12px}
 .gate-install{margin-top:14px; display:flex; justify-content:center}
 .gate-install .btn{font-size:13px}
+
+/* ---------- زرار تسجيل الخروج ---------- */
+.signout{ white-space:nowrap; }
+@media (max-width:560px){ .signout-label{ display:none; } .signout::before{ content:'خروج'; font-size:12px; } }
