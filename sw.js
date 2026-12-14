@@ -1,4 +1,4 @@
-const CACHE = 'mahami-v9';
+const CACHE = 'mahami-v10';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './install.js', './sync.js',
   './manifest.webmanifest', './icon.svg',
@@ -13,8 +13,6 @@ self.addEventListener('activate', e => {
     caches.keys()
       .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
-      .then(() => self.clients.matchAll({ type: 'window' }))
-      .then(list => Promise.all(list.map(c => c.navigate(c.url).catch(() => {}))))
   );
 });
 self.addEventListener('fetch', e => {
