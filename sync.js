@@ -243,7 +243,12 @@
       });
 
       var canWrite = (role === 'editor');
-      if (!canWrite) { del = { areas: [], tasks: [], goals: [] }; ups = { areas: [], tasks: [], goals: [] }; }
+      if (!canWrite) {
+        /* المشاهد يعلّم الإنجاز بس: أهداف فقط، من غير حذف ولا تعديل مهام/أقسام */
+        del = { areas: [], tasks: [], goals: [] };
+        ups.areas = [];
+        ups.tasks = [];
+      }
       var chain = Promise.resolve();
 
       /* الحذف: الأهداف الأول، بعدين المهام، بعدين الأقسام */
