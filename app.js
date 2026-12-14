@@ -407,6 +407,8 @@ function render() {
       '<a class="iconbtn" href="#/review" aria-label="المراجعة" title="المراجعة">' + ICONS.bell +
         '<span class="badge">' + (pending ? pending : '') + '</span></a>' +
       '<a class="iconbtn" href="#/settings" aria-label="الإعدادات" title="الإعدادات">' + ICONS.gear + '</a>' +
+      '<button type="button" class="btn btn-sm btn-ghost signout" data-action="signout" aria-label="تسجيل الخروج" title="تسجيل الخروج">' +
+        '<span class="signout-label">تسجيل الخروج</span></button>' +
     '</div></div></header>';
 
   var body;
@@ -695,7 +697,7 @@ function viewSettings() {
     '<div class="section-title">الحساب والمزامنة</div>' +
     '<div class="panel">' +
       '<div class="srow"><div class="grow"><div class="t">الحساب</div><div class="d" id="acct-line">' + esc(window.MSync ? window.MSync.accountText() : 'مش متصل') + '</div></div>' +
-        '<button class="btn btn-sm" data-action="signout">خروج</button></div>' +
+        '<button class="btn btn-sm btn-red" data-action="signout">تسجيل الخروج</button></div>' +
       '<div class="srow"><div class="grow"><div class="t">المزامنة</div><div class="d" id="sync-line">' + esc(window.MSync ? window.MSync.syncText() : 'مش متصل') + '</div></div>' +
         '<button class="btn btn-sm" data-action="sync-now">زامن دلوقتي</button></div>' +
       '<div class="footnote">مهامك محفوظة على الجهاز وبرضه في قاعدة البيانات، عشان تبان على الموبايل والكمبيوتر وتفضل موجودة لو مسحت بيانات المتصفح. لو النت قطع، التطبيق بيفتح ويوريك آخر حاجة، وأي تعديل بيتحفظ على الجهاز ويروح للقاعدة أول ما النت يرجع. لو عدّلت نفس المهمة على جهازين في نفس الوقت، آخر تعديل هو اللي بيثبت.</div>' +
