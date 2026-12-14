@@ -419,12 +419,25 @@
       throw res.error || new Error('تعذّر الدخول');
     }).then(function (s) {
       session = s;
+      applyUserSwitch(s);
       hideGate();
       setStatus('syncing');
       return syncNow(true);
     }).catch(function (err) {
       setGateMsg((err && err.message) || 'حصلت مشكلة، جرّب تاني');
     });
+  }
+
+  function applyUserSwitch(s) {
+    try {
+      var prevUid = localStorage.getItem('mahami.sync.uid');
+      if (prevUid && s && s.user && prevUid !== s.user.id && typeof window.defaultState === 'function') {
+        window.state = window.defaultState();
+        saveLocal();
+        if (typeof window.render === 'function') window.render();
+      }
+      if (s && s.user) localStorage.setItem('mahami.sync.uid', s.user.id);
+    } catch (e) {}
   }
 
   function signOut() {
@@ -452,15 +465,7 @@
     client.auth.getSession().then(function (res) {
       session = res && res.data ? res.data.session : null;
       if (session) {
-        try {
-          var prevUid = localStorage.getItem('mahami.sync.uid');
-          if (prevUid && prevUid !== session.user.id && typeof window.defaultState === 'function') {
-            window.state = window.defaultState();
-            saveLocal();
-            if (typeof window.render === 'function') window.render();
-          }
-          localStorage.setItem('mahami.sync.uid', session.user.id);
-        } catch (e) {}
+        applyUserSwitch(session);
         hideGate(); syncNow();
       }
       else if (navigator.onLine === false) { setStatus('offline'); }
