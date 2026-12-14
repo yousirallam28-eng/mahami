@@ -1,4 +1,4 @@
-const CACHE = 'mahami-v11';
+const CACHE = 'mahami-v12';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './install.js', './sync.js',
   './manifest.webmanifest', './icon.svg',
