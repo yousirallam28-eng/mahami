@@ -23,6 +23,7 @@
   var lastAt = null;
   var lastError = '';
   var booted = false;
+  var role = null;
 
   /* ---------- اسم المستخدم ← الإيميل ---------- */
   var DOMAIN = '@mahami.app';
@@ -244,6 +245,8 @@
         });
       });
 
+      var canWrite = (role === 'editor');
+      if (!canWrite) { del = { areas: [], tasks: [], goals: [] }; ups = { areas: [], tasks: [], goals: [] }; }
       var chain = Promise.resolve();
 
       /* الحذف: الأهداف الأول، بعدين المهام، بعدين الأقسام */
@@ -419,13 +422,40 @@
       throw res.error || new Error('تعذّر الدخول');
     }).then(function (s) {
       session = s;
-      applyUserSwitch(s);
       hideGate();
       setStatus('syncing');
-      return syncNow(true);
+      return loadRole().then(function () { return syncNow(true); });
     }).catch(function (err) {
       setGateMsg((err && err.message) || 'حصلت مشكلة، جرّب تاني');
     });
+  }
+
+  /* ---------- الدور: محرّر ولا مشاهدة ---------- */
+  function applyReadOnly() {
+    var viewer = role !== 'editor';
+    try {
+      if (viewer) document.body.classList.add('is-readonly');
+      else document.body.classList.remove('is-readonly');
+    } catch (e) {}
+    var b = document.getElementById('ro-banner');
+    if (viewer && !b) {
+      b = document.createElement('div');
+      b.id = 'ro-banner';
+      b.className = 'ro-banner';
+      b.textContent = '\u0648\u0636\u0639 \u0627\u0644\u0639\u0631\u0636 \u2014 \u062a\u0642\u062f\u0631 \u062a\u0634\u0648\u0641 \u0627\u0644\u0645\u0647\u0627\u0645 \u0628\u0633\u060c \u0645\u0634 \u062a\u0642\u062f\u0631 \u062a\u0636\u064a\u0641 \u0623\u0648 \u062a\u0639\u062f\u0651\u0644';
+      document.body.appendChild(b);
+    }
+    if (!viewer && b && b.parentNode) b.parentNode.removeChild(b);
+  }
+
+  function loadRole() {
+    if (!client || !session) return Promise.resolve();
+    return client.from('members').select('role').eq('user_id', session.user.id).maybeSingle()
+      .then(function (r) {
+        role = (r && r.data && r.data.role) ? r.data.role : 'viewer';
+        applyReadOnly();
+      })
+      .catch(function () { role = 'viewer'; applyReadOnly(); });
   }
 
   function applyUserSwitch(s) {
@@ -443,7 +473,11 @@
   function signOut() {
     var finish = function () {
       session = null;
+      role = null;
       try { localStorage.removeItem('mahami.auth'); } catch (e) {}
+      try { document.body.classList.remove('is-readonly'); } catch (e) {}
+      var rb = document.getElementById('ro-banner');
+      if (rb && rb.parentNode) rb.parentNode.removeChild(rb);
       setStatus('signedout');
       showGate('خرجت. تقدر تدخل تاني في أي وقت.');
     };
@@ -468,8 +502,8 @@
     client.auth.getSession().then(function (res) {
       session = res && res.data ? res.data.session : null;
       if (session) {
-        applyUserSwitch(session);
-        hideGate(); syncNow();
+        hideGate();
+        loadRole().then(function () { syncNow(); });
       }
       else if (navigator.onLine === false) { setStatus('offline'); }
       else { setStatus('signedout'); showGate(); }
@@ -504,6 +538,7 @@
     signOut: signOut,
     syncText: syncText,
     accountText: accountText,
+    role: function () { return role; },
     boot: boot
   };
 
