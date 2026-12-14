@@ -87,12 +87,14 @@
   /* ---------- تحويل بين شكل التطبيق وشكل صفوف القاعدة ---------- */
   function localRows() {
     var st = window.state || { areas: [], tasks: [] };
+    var uid = (session && session.user) ? session.user.id : null;
     var out = { areas: [], tasks: [], goals: [] };
     (st.areas || []).forEach(function (a, i) {
-      out.areas.push({ id: a.id, name: a.name, position: i });
+      out.areas.push({ user_id: uid, id: a.id, name: a.name, position: i });
     });
     (st.tasks || []).forEach(function (t) {
       out.tasks.push({
+        user_id: uid,
         id: t.id,
         title: t.title,
         area_id: t.areaId || null,
@@ -107,6 +109,7 @@
       });
       (t.goals || []).forEach(function (g, gi) {
         out.goals.push({
+          user_id: uid,
           id: g.id,
           task_id: t.id,
           title: g.title,
@@ -129,10 +132,10 @@
     return isNaN(d.getTime()) ? v : d.toISOString();
   }
 
-  function normArea(r) { return { id: r.id, name: r.name, position: r.position == null ? 0 : r.position, updated_at: r.updated_at }; }
+  function normArea(r) { return { user_id: r.user_id, id: r.id, name: r.name, position: r.position == null ? 0 : r.position, updated_at: r.updated_at }; }
   function normTask(r) {
     return {
-      id: r.id, title: r.title, area_id: r.area_id || null,
+      user_id: r.user_id, id: r.id, title: r.title, area_id: r.area_id || null,
       duration_days: r.duration_days == null ? null : r.duration_days,
       repeat_freq: r.repeat_freq || null, period_key: r.period_key || null,
       start_date: r.start_date || null, approved: !!r.approved, approved_at: iso(r.approved_at),
@@ -141,7 +144,7 @@
   }
   function normGoal(r) {
     return {
-      id: r.id, task_id: r.task_id, title: r.title, due_date: r.due_date || null,
+      user_id: r.user_id, id: r.id, task_id: r.task_id, title: r.title, due_date: r.due_date || null,
       status: r.status || 'red', feedback: r.feedback || '', done_at: iso(r.done_at),
       approved_at: iso(r.approved_at), position: r.position == null ? 0 : r.position,
       created_at: iso(r.created_at), updated_at: r.updated_at
@@ -261,19 +264,19 @@
       var pushed = { areas: [], tasks: [], goals: [] };
       chain = chain.then(function () {
         if (!ups.areas.length) return;
-        return client.from('areas').upsert(ups.areas, { onConflict: 'id' }).select().then(function (r) {
+        return client.from('areas').upsert(ups.areas, { onConflict: 'user_id,id' }).select().then(function (r) {
           check(r); pushed.areas = (r.data || []).map(normArea);
         });
       });
       chain = chain.then(function () {
         if (!ups.tasks.length) return;
-        return client.from('tasks').upsert(ups.tasks, { onConflict: 'id' }).select().then(function (r) {
+        return client.from('tasks').upsert(ups.tasks, { onConflict: 'user_id,id' }).select().then(function (r) {
           check(r); pushed.tasks = (r.data || []).map(normTask);
         });
       });
       chain = chain.then(function () {
         if (!ups.goals.length) return;
-        return client.from('goals').upsert(ups.goals, { onConflict: 'id' }).select().then(function (r) {
+        return client.from('goals').upsert(ups.goals, { onConflict: 'user_id,id' }).select().then(function (r) {
           check(r); pushed.goals = (r.data || []).map(normGoal);
         });
       });
