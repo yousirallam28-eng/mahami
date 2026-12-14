@@ -344,8 +344,10 @@
         '<button class="btn auth-btn" id="auth-go">دخول</button>' +
         '<div class="auth-msg" id="auth-msg"></div>' +
         '<div class="auth-note">أول مرة؟ اكتب إيميلك وكلمة سر من عندك (٦ حروف على الأقل) واضغط دخول — الحساب هيتعمل لوحده.</div>' +
+        '<div data-install-slot="gate"></div>' +
       '</div>';
     document.body.appendChild(el);
+    if (window.MInstall) window.MInstall.sync();
     var go = byId('auth-go');
     if (go) go.addEventListener('click', doSignIn);
     var pass = byId('auth-pass');

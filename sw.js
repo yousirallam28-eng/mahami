@@ -1,7 +1,9 @@
-const CACHE = 'mahami-v4';
+const CACHE = 'mahami-v5';
 const ASSETS = [
-  './', './index.html', './styles.css', './app.js', './sync.js',
-  './manifest.webmanifest', './icon.svg'
+  './', './index.html', './styles.css', './app.js', './install.js', './sync.js',
+  './manifest.webmanifest', './icon.svg',
+  './mahami-icon-32.png', './mahami-icon-180.png', './mahami-icon-192.png',
+  './mahami-icon-512.png', './mahami-icon-512-maskable.png'
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

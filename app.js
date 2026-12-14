@@ -416,6 +416,7 @@ function render() {
   else body = viewHome();
 
   $('#app').innerHTML = head + body;
+  if (window.MInstall) window.MInstall.sync();
   if (r.name === 'home') updateSuggest();
 }
 
@@ -504,7 +505,7 @@ function viewHome() {
       return '<button class="chip' + (filter.area === a.id ? ' is-on' : '') + '" data-action="filter-area" data-id="' + esc(a.id) + '">' + esc(a.name) + '</button>';
     }).join('') + '</div>' : '';
 
-  return '<div class="wrap">' + banner + composer + stats + filters + areaFilter + list + '</div>';
+  return '<div class="wrap">' + banner + composer + '<div data-install-slot="home"></div>' + stats + filters + areaFilter + list + '</div>';
 }
 
 function filteredTasks() {
@@ -689,6 +690,8 @@ function viewSettings() {
       '<div class="footnote">الإشعار بييجي لما تحوّل هدف للمراجعة، ولما يحين ميعاد هدف، ولما كل أهداف مهمة تخلص. على الموبايل بيبان زي أي إشعار تاني بعد ما تضيف التطبيق على الشاشة الرئيسية.</div>' +
     '</div>' +
 
+    '<div data-install-slot="settings"></div>' +
+
     '<div class="section-title">الحساب والمزامنة</div>' +
     '<div class="panel">' +
       '<div class="srow"><div class="grow"><div class="t">الحساب</div><div class="d" id="acct-line">' + esc(window.MSync ? window.MSync.accountText() : 'مش متصل') + '</div></div>' +
@@ -752,6 +755,7 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(function () { el.hidden = true; }, 3200);
 }
+window.MahamiToast = toast;
 
 /* ---------------- events ---------------- */
 document.addEventListener('input', function (e) {

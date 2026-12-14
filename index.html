@@ -9,16 +9,36 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="مهامي">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="mahami-icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="mahami-icon-180.png">
 <link rel="stylesheet" href="styles.css">
+<script src="install.js"></script>
 </head>
 <body>
 <div id="app" aria-live="polite"></div>
 <div id="toast" class="toast" role="status" hidden></div>
+
+<!-- تعليمات التثبيت على آيفون: مفيش زرار تثبيت في سفاري، فبنقول الخطوتين -->
+<div class="sheet-wrap" id="install-sheet" hidden>
+  <div class="sheet-scrim" data-action="install-close"></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="install-sheet-title">
+    <div class="sheet-grip"></div>
+    <h3 id="install-sheet-title">إضافة «مهامي» للشاشة الرئيسية</h3>
+    <p class="sheet-sub">على الآيفون مفيش زرار تثبيت — بتضيفه من سفاري في خطوتين.</p>
+    <ol class="sheet-steps">
+      <li><span class="step-n">1</span><div><b>دوس على زرار المشاركة</b>
+        <div class="d">المربع اللي فيه سهم طالع، في شريط سفاري تحت.</div>
+        <span class="share-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>شارك</span></div></li>
+      <li><span class="step-n">2</span><div><b>اختار «إضافة إلى الشاشة الرئيسية»</b>
+        <div class="d">اسحب القائمة لتحت لو مش ظاهرة، وبعدين دوس «إضافة».</div></div></li>
+    </ol>
+    <div class="sheet-foot"><button class="btn btn-primary" data-action="install-close">تمام</button></div>
+  </div>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
 <script src="sync.js"></script>
