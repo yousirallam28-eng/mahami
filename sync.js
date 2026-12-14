@@ -457,6 +457,9 @@
     booted = true;
     if (!window.supabase || !window.supabase.createClient) {
       setStatus(navigator.onLine === false ? 'offline' : 'error');
+      if (typeof window.MahamiToast === 'function') {
+        window.MahamiToast('\u0645\u0634 \u0642\u0627\u062f\u0631 \u0623\u0648\u0635\u0644 \u0644\u0633\u064a\u0631\u0641\u0631 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u2014 \u0627\u062a\u0623\u0643\u062f \u0645\u0646 \u0627\u0644\u0646\u062a \u0648\u0627\u0639\u0645\u0644 \u062a\u062d\u062f\u064a\u062b \u0644\u0644\u0635\u0641\u062d\u0629');
+      }
       return;
     }
     client = window.supabase.createClient(CFG.url, CFG.key, {
