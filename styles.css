@@ -369,3 +369,26 @@ a{color:inherit}
 /* ---------- زرار تسجيل الخروج ---------- */
 .signout{ white-space:nowrap; }
 @media (max-width:560px){ .signout-label{ display:none; } .signout::before{ content:'خروج'; font-size:12px; } }
+
+/* ---------- وضع العرض (مشاهدة بس) ---------- */
+body.is-readonly .composer,
+body.is-readonly [data-action="toggle-composer"],
+body.is-readonly [data-action="task-delete"],
+body.is-readonly [data-action="goal-add"],
+body.is-readonly [data-action="goal-done"],
+body.is-readonly [data-action="goal-approve"],
+body.is-readonly [data-action="goal-reject"],
+body.is-readonly [data-action="task-approve"],
+body.is-readonly [data-action="split-run"],
+body.is-readonly [data-action="area-add"],
+body.is-readonly [data-action="area-delete"],
+body.is-readonly [data-action="wipe"],
+body.is-readonly [data-action="import"]{ display:none !important; }
+body.is-readonly .area-row .input{ pointer-events:none; opacity:.75; }
+body.is-readonly #import-file{ display:none; }
+.ro-banner{
+  position:fixed; inset-inline:12px; bottom:12px; z-index:40;
+  background:var(--surface); border:1px solid var(--line); border-radius:14px;
+  box-shadow:var(--shadow); padding:10px 14px; font-size:13px; color:var(--ink-2);
+  text-align:center; max-width:520px; margin:0 auto;
+}
