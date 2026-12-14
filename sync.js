@@ -428,12 +428,14 @@
   }
 
   function signOut() {
-    if (!client) return;
-    client.auth.signOut().then(function () {
+    var finish = function () {
       session = null;
+      try { localStorage.removeItem('mahami.auth'); } catch (e) {}
       setStatus('signedout');
       showGate('خرجت. تقدر تدخل تاني في أي وقت.');
-    });
+    };
+    if (!client) { finish(); return; }
+    client.auth.signOut().then(finish).catch(finish);
   }
 
   /* ---------- التشغيل ---------- */
@@ -449,7 +451,18 @@
     });
     client.auth.getSession().then(function (res) {
       session = res && res.data ? res.data.session : null;
-      if (session) { hideGate(); syncNow(); }
+      if (session) {
+        try {
+          var prevUid = localStorage.getItem('mahami.sync.uid');
+          if (prevUid && prevUid !== session.user.id && typeof window.defaultState === 'function') {
+            window.state = window.defaultState();
+            saveLocal();
+            if (typeof window.render === 'function') window.render();
+          }
+          localStorage.setItem('mahami.sync.uid', session.user.id);
+        } catch (e) {}
+        hideGate(); syncNow();
+      }
       else if (navigator.onLine === false) { setStatus('offline'); }
       else { setStatus('signedout'); showGate(); }
     }).catch(function () {
