@@ -24,6 +24,41 @@
   var lastError = '';
   var booted = false;
 
+  /* ---------- اسم المستخدم ← الإيميل ---------- */
+  var DOMAIN = '@mahami.app';
+  var ALIASES = {
+    'admin': 'admin', '\u0627\u062f\u0645\u0646': 'admin', '\u0627\u0644\u0627\u062f\u0645\u0646': 'admin',
+    '\u0627\u0644\u0645\u062f\u064a\u0631': 'admin', '\u0645\u062f\u064a\u0631': 'admin',
+    'almajd': 'almajd', '\u0627\u0644\u0645\u062c\u062f': 'almajd', '\u0645\u062c\u062f': 'almajd',
+    '\u0627\u0644\u0627\u062f\u0627\u0631\u0647': 'almajd', '\u0627\u062f\u0627\u0631\u0647': 'almajd'
+  };
+  var DISPLAY = { admin: 'admin', almajd: '\u0627\u0644\u0645\u062c\u062f' };
+  function normUser(s) {
+    return String(s == null ? '' : s).trim().toLowerCase()
+      .replace(/[\u064B-\u0652\u0640]/g, '')
+      .replace(/[\u0623\u0625\u0622]/g, '\u0627')
+      .replace(/\u0649/g, '\u064a')
+      .replace(/\u0629/g, '\u0647')
+      .replace(/\s+/g, '');
+  }
+  function userToEmail(typed) {
+    var raw = String(typed == null ? '' : typed).trim();
+    if (raw.indexOf('@') > 0) return raw.toLowerCase();
+    var n = normUser(raw);
+    if (!n) return null;
+    var key = ALIASES[n] || n;
+    if (!/^[a-z0-9][a-z0-9._-]{1,31}$/.test(key)) return null;
+    return key + DOMAIN;
+  }
+  function emailToUser(email) {
+    var e = String(email == null ? '' : email).toLowerCase();
+    if (e.length > DOMAIN.length && e.slice(-DOMAIN.length) === DOMAIN) {
+      var u = e.slice(0, -DOMAIN.length);
+      return DISPLAY[u] || u;
+    }
+    return email;
+  }
+
   /* ---------- helpers ---------- */
   function byId(id) { return document.getElementById(id); }
   function prevKey() { return PREV_PREFIX + 'last.' + (session && session.user ? session.user.id : 'anon'); }
@@ -326,7 +361,7 @@
   }
   function accountText() {
     if (!session || !session.user) return 'مش مسجّل دخول';
-    return session.user.email || 'مسجّل دخول';
+    return emailToUser(session.user.email);
   }
 
   /* ---------- شاشة الدخول ---------- */
@@ -339,11 +374,11 @@
       '<div class="auth-card">' +
         '<div class="auth-title">مهامي</div>' +
         '<div class="auth-sub">سجّل دخولك مرة واحدة على كل جهاز، ومهامك تفضل معاك على الموبايل والكمبيوتر.</div>' +
-        '<input class="input auth-input" id="auth-email" type="email" inputmode="email" autocomplete="username" placeholder="الإيميل">' +
+        '<input class="input auth-input" id="auth-user" type="text" inputmode="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="اسم المستخدم">' +
         '<input class="input auth-input" id="auth-pass" type="password" autocomplete="current-password" placeholder="كلمة السر">' +
         '<button class="btn auth-btn" id="auth-go">دخول</button>' +
         '<div class="auth-msg" id="auth-msg"></div>' +
-        '<div class="auth-note">أول مرة؟ اكتب إيميلك وكلمة سر من عندك (٦ حروف على الأقل) واضغط دخول — الحساب هيتعمل لوحده.</div>' +
+        '<div class="auth-note">اكتب اسم المستخدم وكلمة السر اللي اتبعتلك. مفيش تسجيل جديد من هنا.</div>' +
         '<div data-install-slot="gate"></div>' +
       '</div>';
     document.body.appendChild(el);
@@ -364,29 +399,21 @@
   }
 
   function doSignIn() {
-    var emailEl = byId('auth-email'), passEl = byId('auth-pass');
-    var email = emailEl ? emailEl.value.trim() : '';
+    var userEl = byId('auth-user'), passEl = byId('auth-pass');
+    var typed = userEl ? userEl.value.trim() : '';
     var pass = passEl ? passEl.value : '';
-    if (!email || email.indexOf('@') < 1) { setGateMsg('اكتب إيميل صح'); return; }
-    if (pass.length < 6) { setGateMsg('كلمة السر ٦ حروف على الأقل'); return; }
+    if (!typed) { setGateMsg('اكتب اسم المستخدم'); return; }
+    var email = userToEmail(typed);
+    if (!email) { setGateMsg('الاسم ده مش موجود'); return; }
+    if (!pass) { setGateMsg('اكتب كلمة السر'); return; }
     setGateMsg('بيتأكد…');
     client.auth.signInWithPassword({ email: email, password: pass }).then(function (res) {
       if (!res.error && res.data && res.data.session) return res.data.session;
       var m = ((res.error && res.error.message) || '').toLowerCase();
-      if (m.indexOf('invalid login') < 0 && m.indexOf('invalid credentials') < 0) {
-        throw res.error || new Error('تعذّر الدخول');
+      if (m.indexOf('invalid login') >= 0 || m.indexOf('invalid credentials') >= 0) {
+        throw new Error('اسم المستخدم أو كلمة السر مش مظبوطة');
       }
-      return client.auth.signUp({ email: email, password: pass }).then(function (r2) {
-        if (r2.error) {
-          var m2 = (r2.error.message || '').toLowerCase();
-          if (m2.indexOf('already registered') >= 0 || m2.indexOf('already been registered') >= 0) {
-            throw new Error('كلمة السر مش مظبوطة. جرّب تاني.');
-          }
-          throw r2.error;
-        }
-        if (r2.data && r2.data.session) return r2.data.session;
-        throw new Error('اتعمل الحساب بس محتاج تأكيد من الإيميل.');
-      });
+      throw res.error || new Error('تعذّر الدخول');
     }).then(function (s) {
       session = s;
       hideGate();
